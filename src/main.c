@@ -111,6 +111,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
         case WM_DESTROY:
             WTSUnRegisterSessionNotification(hwnd);
             Shell_NotifyIconW(NIM_DELETE, &g_tray);
+            DestroyIcon(g_tray.hIcon);
             PostQuitMessage(0);
             return 0;
     }
@@ -127,8 +128,13 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmdline, int show) {
     (void)prev; (void)cmdline; (void)show;
 
+    // NULL (access denied) means an elevated instance already owns it.
     HANDLE mutex = CreateMutexW(NULL, TRUE, L"Local\\alexflipnote.keyboard");
-    if (GetLastError() == ERROR_ALREADY_EXISTS) { return 0; }
+    if (!mutex) { return 0; }
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        CloseHandle(mutex);
+        return 0;
+    }
 
     if (!hook_install()) {
         MessageBoxW(NULL, L"Failed to install keyboard hook.", L"keyboard", MB_ICONERROR);
