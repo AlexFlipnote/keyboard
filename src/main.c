@@ -68,12 +68,19 @@ static BOOL hook_install(void) {
 
 #define WM_TRAY (WM_APP + 1)
 #define ID_EXIT 1
+#define TIMER_TRAY 1
 
 static NOTIFYICONDATAW g_tray;
 static UINT g_taskbar_created;
 
+// Fails at log on when the taskbar isn't ready yet, we love slowness..
 static void tray_add(void) {
-    Shell_NotifyIconW(NIM_ADD, &g_tray);
+    // NIM_ADD also fails if the icon already exists, so try NIM_MODIFY first.
+    if (Shell_NotifyIconW(NIM_MODIFY, &g_tray) || Shell_NotifyIconW(NIM_ADD, &g_tray)) {
+        KillTimer(g_tray.hWnd, TIMER_TRAY);
+    } else {
+        SetTimer(g_tray.hWnd, TIMER_TRAY, 2000, NULL);
+    }
 }
 
 static void tray_show_menu(HWND hwnd) {
@@ -98,6 +105,10 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
 
         case WM_COMMAND:
             if (LOWORD(wparam) == ID_EXIT) { DestroyWindow(hwnd); }
+            return 0;
+
+        case WM_TIMER:
+            if (wparam == TIMER_TRAY) { tray_add(); }
             return 0;
 
         case WM_POWERBROADCAST:
@@ -149,6 +160,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmdline, int show) 
     HWND hwnd = CreateWindowW(wc.lpszClassName, L"keyboard", 0, 0, 0, 0, 0, NULL, NULL, instance, NULL);
 
     g_taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
+    ChangeWindowMessageFilterEx(hwnd, g_taskbar_created, MSGFLT_ALLOW, NULL);
     WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
 
     g_tray.cbSize = sizeof(g_tray);
